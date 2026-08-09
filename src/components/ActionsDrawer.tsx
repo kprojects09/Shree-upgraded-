@@ -1,6 +1,8 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Monitor, Gamepad2, Upload, Bug, X, Sparkles, Check, Palette, Info, Send, ExternalLink } from 'lucide-react';
+import { CapacitorCard } from './CapacitorCard';
+import { triggerHaptic } from '../capacitor';
 
 interface ActionsDrawerProps {
   isOpen: boolean;
@@ -93,6 +95,7 @@ export function ActionsDrawer({
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => {
+                  triggerHaptic('light');
                   onToggleScreen();
                   onClose();
                 }}
@@ -115,6 +118,7 @@ export function ActionsDrawer({
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => {
+                  triggerHaptic('light');
                   onStartGame();
                   onClose();
                 }}
@@ -133,6 +137,7 @@ export function ActionsDrawer({
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => {
+                  triggerHaptic('light');
                   onUploadImage();
                   onClose();
                 }}
@@ -150,7 +155,10 @@ export function ActionsDrawer({
               <motion.button
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
-                onClick={onToggleDebug}
+                onClick={() => {
+                  triggerHaptic('light');
+                  onToggleDebug();
+                }}
                 className={`flex flex-col items-center gap-2 p-3 rounded-2xl border text-center transition-all group ${
                   showDebug
                     ? 'bg-cyan-500/20 border-cyan-300 text-white'
@@ -164,6 +172,11 @@ export function ActionsDrawer({
                   {showDebug ? 'DEBUG ON' : 'DEBUG HUD'}
                 </span>
               </motion.button>
+            </div>
+
+            {/* Capacitor Native Integration Module */}
+            <div className="mb-6">
+              <CapacitorCard />
             </div>
 
             {/* Theme Selector Section */}

@@ -12,6 +12,7 @@ import { AquaticHeader } from './components/AquaticHeader';
 import { AquaticAvatar } from './components/AquaticAvatar';
 import { AquaticControls } from './components/AquaticControls';
 import { ActionsDrawer } from './components/ActionsDrawer';
+import { initCapacitor } from './capacitor';
 
 function getDirectImageUrl(url: string): string {
   if (!url) return url;
@@ -186,6 +187,10 @@ const THEMES = {
 };
 
 export default function App() {
+  useEffect(() => {
+    initCapacitor();
+  }, []);
+
   const [currentTheme, setCurrentTheme] = useState<keyof typeof THEMES>('purple');
   const theme = THEMES[currentTheme];
 
