@@ -4,10 +4,39 @@ import { motion } from 'motion/react';
 interface AquaticHeaderProps {
   isActive: boolean;
   onOpenMenu: () => void;
+  onOpenAdminPanel?: () => void;
+  userName?: string;
 }
 
-export function AquaticHeader({ isActive, onOpenMenu }: AquaticHeaderProps) {
+export function AquaticHeader({ isActive, onOpenMenu, onOpenAdminPanel, userName }: AquaticHeaderProps) {
   const [currentTime, setCurrentTime] = useState('');
+  const [tapCount, setTapCount] = useState(0);
+  const [tapTimer, setTapTimer] = useState<NodeJS.Timeout | null>(null);
+
+  const handleMenuClick = () => {
+    // Increment tap count for 4-tap secret gesture
+    const newCount = tapCount + 1;
+    setTapCount(newCount);
+
+    if (tapTimer) {
+      clearTimeout(tapTimer);
+    }
+
+    if (newCount >= 4) {
+      setTapCount(0);
+      if (onOpenAdminPanel) {
+        onOpenAdminPanel();
+      } else {
+        onOpenMenu();
+      }
+    } else {
+      const timer = setTimeout(() => {
+        setTapCount(0);
+        onOpenMenu();
+      }, 400);
+      setTapTimer(timer);
+    }
+  };
 
   useEffect(() => {
     const updateTime = () => {
@@ -27,7 +56,7 @@ export function AquaticHeader({ isActive, onOpenMenu }: AquaticHeaderProps) {
       <div className="flex items-center gap-3 sm:gap-4 pointer-events-auto">
         {/* Glass Water-Drop Style Menu Button */}
         <motion.button
-          onClick={onOpenMenu}
+          onClick={handleMenuClick}
           whileHover={{ scale: 1.08 }}
           whileTap={{ scale: 0.92 }}
           className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full rounded-tl-sm bg-cyan-950/40 backdrop-blur-md border border-cyan-400/40 shadow-[0_0_15px_rgba(6,182,212,0.3)] flex items-center justify-center group overflow-hidden transition-all duration-300 active:shadow-[0_0_25px_rgba(6,182,212,0.6)]"
@@ -80,12 +109,12 @@ export function AquaticHeader({ isActive, onOpenMenu }: AquaticHeaderProps) {
       <div className="pointer-events-auto">
         <div className="bg-slate-900/60 backdrop-blur-xl border border-cyan-400/30 rounded-2xl px-3.5 sm:px-4 py-2 flex items-center gap-3 sm:gap-4 shadow-[0_4px_20px_rgba(0,0,0,0.4),0_0_15px_rgba(6,182,212,0.15)]">
           {/* Virtual System Labels */}
-          <div className="flex flex-col">
-            <span className="text-[9px] sm:text-[10px] font-bold tracking-widest text-cyan-200/90 uppercase leading-tight font-mono">
-              VIRTUAL
+          <div className="flex flex-col text-right sm:text-left">
+            <span className="text-[9px] sm:text-[10px] font-bold tracking-widest text-cyan-200/90 uppercase leading-tight font-mono truncate max-w-[80px] sm:max-w-[120px]">
+              {userName?.trim() ? `${userName.trim()}'S` : "SHREE'S"}
             </span>
             <span className="text-[8px] sm:text-[9px] font-semibold tracking-wider text-cyan-400/70 uppercase leading-tight font-mono">
-              SYSTEM
+              VIRTUAL SYSTEM
             </span>
           </div>
 

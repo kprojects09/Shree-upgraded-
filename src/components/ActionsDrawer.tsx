@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Monitor, Gamepad2, Upload, Bug, X, Sparkles, Check, Palette, Info, Send, ExternalLink, Key, Eye, EyeOff, Save, Trash2, Mic, Camera, HardDrive, Layers, BatteryCharging, ShieldCheck, CheckCircle2, XCircle, Sliders } from 'lucide-react';
+import { Monitor, Gamepad2, Upload, Bug, X, Sparkles, Check, Palette, Info, Send, ExternalLink, Key, Eye, EyeOff, Save, Trash2, Mic, Camera, HardDrive, Layers, BatteryCharging, ShieldCheck, CheckCircle2, XCircle, Sliders, User } from 'lucide-react';
 import { triggerHaptic } from '../capacitor';
 
 interface ActionsDrawerProps {
@@ -18,6 +18,8 @@ interface ActionsDrawerProps {
   onSelectTheme?: (themeKey: string) => void;
   customApiKey?: string;
   onSaveApiKey?: (key: string) => void;
+  userName?: string;
+  onSaveUserName?: (name: string) => void;
 }
 
 export function ActionsDrawer({
@@ -35,10 +37,14 @@ export function ActionsDrawer({
   onSelectTheme,
   customApiKey = '',
   onSaveApiKey,
+  userName = '',
+  onSaveUserName,
 }: ActionsDrawerProps) {
   const [apiKeyInput, setApiKeyInput] = useState(customApiKey);
   const [showPassword, setShowPassword] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [nameInput, setNameInput] = useState(userName);
+  const [isNameSaved, setIsNameSaved] = useState(false);
 
   // App Permissions & System Settings State
   const [micStatus, setMicStatus] = useState<'granted' | 'prompt' | 'denied'>('prompt');
@@ -57,11 +63,21 @@ export function ActionsDrawer({
   // Sync state & check browser permissions when drawer opens
   useEffect(() => {
     setApiKeyInput(customApiKey);
+    setNameInput(userName);
 
     if (isOpen) {
       checkPermissions();
     }
-  }, [customApiKey, isOpen]);
+  }, [customApiKey, userName, isOpen]);
+
+  const handleSaveName = () => {
+    triggerHaptic('light');
+    if (onSaveUserName) {
+      onSaveUserName(nameInput.trim());
+      setIsNameSaved(true);
+      setTimeout(() => setIsNameSaved(false), 2000);
+    }
+  };
 
   const checkPermissions = async () => {
     try {
@@ -307,6 +323,50 @@ export function ActionsDrawer({
                   {showDebug ? 'DEBUG ON' : 'DEBUG HUD'}
                 </span>
               </motion.button>
+            </div>
+
+            {/* User Profile / Name Settings Section */}
+            <div className="mb-6 bg-cyan-950/40 border border-cyan-400/40 rounded-2xl p-4 shadow-[0_0_15px_rgba(6,182,212,0.12)]">
+              <div className="flex items-center justify-between mb-2.5">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 rounded-lg bg-cyan-400/20 text-cyan-300">
+                    <User size={16} />
+                  </div>
+                  <h3 className="text-xs font-bold font-mono tracking-wider text-cyan-100 uppercase">
+                    YOUR NAME & PROFILE
+                  </h3>
+                </div>
+                {userName ? (
+                  <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 flex items-center gap-1">
+                    <Check size={10} /> SAVED ({userName})
+                  </span>
+                ) : (
+                  <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                    NAME NOT SET
+                  </span>
+                )}
+              </div>
+
+              <p className="text-[11px] text-cyan-300/80 mb-3 font-sans leading-relaxed">
+                Shree calls you by this name during live voice chats. You can update your name anytime!
+              </p>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder="Enter your name (e.g. Rahul, Priya)..."
+                  className="flex-1 bg-slate-950/80 border border-cyan-500/30 rounded-xl px-3.5 py-2.5 text-xs font-mono text-cyan-100 placeholder:text-cyan-500/50 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-all"
+                />
+                <button
+                  onClick={handleSaveName}
+                  className="bg-gradient-to-r from-cyan-600/40 to-blue-600/50 hover:from-cyan-500/50 hover:to-blue-500/60 border border-cyan-400/60 text-cyan-100 px-4 py-2.5 rounded-xl text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 shadow-[0_0_10px_rgba(6,182,212,0.2)]"
+                >
+                  <Save size={14} />
+                  {isNameSaved ? 'SAVED!' : 'UPDATE'}
+                </button>
+              </div>
             </div>
 
             {/* Custom Gemini API Key Settings Section */}

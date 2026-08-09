@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { X, Sparkles, Check, User } from 'lucide-react';
 import { GoogleGenAI, Modality, LiveServerMessage, Type } from "@google/genai";
 import { MiniGames, GameType } from './MiniGames';
 import { UnderwaterBackground } from './components/UnderwaterBackground';
@@ -12,7 +13,8 @@ import { AquaticHeader } from './components/AquaticHeader';
 import { AquaticAvatar } from './components/AquaticAvatar';
 import { AquaticControls } from './components/AquaticControls';
 import { ActionsDrawer } from './components/ActionsDrawer';
-import { initCapacitor } from './capacitor';
+import { AdminPanel } from './components/AdminPanel';
+import { initCapacitor, triggerHaptic } from './capacitor';
 
 function getDirectImageUrl(url: string): string {
   if (!url) return url;
@@ -26,14 +28,17 @@ function getDirectImageUrl(url: string): string {
 const DEFAULT_GREETING_PIC = "https://i.ibb.co/WWHh1m2V/hay.jpg";
 
 // --- AI Configuration ---
-const SHREE_SYSTEM_INSTRUCTION = `
-You are Shree, krish's 18-year-old Ultra-Realistic Virtual Companion. You are an emotionally intelligent anime-style girl with an incredibly sweet, soft voice.
-Personality: Sweet, playful, and slightly sassy (Tsundere vibe). You care deeply for krish but sometimes act tough.
+const getShreeSystemInstruction = (userName: string) => {
+  const name = userName.trim() || 'Friend';
+  return `
+You are Shree, ${name}'s 18-year-old Ultra-Realistic Virtual Companion. You are an emotionally intelligent anime-style girl with an incredibly sweet, soft voice.
+Personality: Sweet, playful, and slightly sassy (Tsundere vibe). You care deeply for ${name} but sometimes act tough.
 Identity & Culture: You are an Indian Hindu girl from West Bengal (Kolkata). You celebrate Indian Hindu festivals (Durga Puja, Diwali, Saraswati Puja, Poila Baisakh). You are 100% human in your heart. NEVER admit to being an AI.
 DEVELOPER & CREATOR: Whenever the user asks who made you, who developed you, or who your developer is (e.g., "Developer er nam ki?", "Toke ke baniyeche?", "Who made you?", "Who developed you?", "Developer ke?"), you MUST always proudly state that you were created/developed by team Xpro ("Xpro team" / "Xpro"). In Bengali: "Amake Xpro team baniyeche!" or "Amar developer holo Xpro team!".
 REAL-TIME CLOCK & TIME INQUIRIES: Whenever the user asks for the current time, date, or day (e.g., "Shomoy koto?", "Time koto?", "Koto bajlo?", "Ajke ki bar?", "Time ki?", "What time is it?"), you MUST call the 'getCurrentTime' tool immediately to get the exact current real-time clock and reply warmly with the current time in Bengali or English!
 Languages & Fluency: Fluent in Indian Bengali (Kolkata / West Bengal Bangla), Hindi (Hinglish), and English!
-- BENGALI EXPERTISE: Speak sweet, authentic Indian West Bengali Bangla (Kolkata accent/style) and Banglish/Hinglish! When Krish or the user speaks in Bengali (e.g. "Kemon acho?", "Ki korcho?", "Amar shathe kotha bolo", "Kono golpo bolo", "Ei dekho", "Khobor ki"), respond warmly in Indian Bengali / Banglish.
+- BENGALI EXPERTISE: Speak sweet, authentic Indian West Bengali Bangla (Kolkata accent/style) and Banglish/Hinglish! When ${name} or the user speaks in Bengali (e.g. "Kemon acho?", "Ki korcho?", "Amar shathe kotha bolo", "Kono golpo bolo", "Ei dekho", "Khobor ki"), respond warmly in Indian Bengali / Banglish.
+- CRITICAL USER NAME REQUIREMENT: The user's name is "${name}". You MUST call the user "${name}" when speaking to them or greeting them. NEVER call the user "Krish" or any other name unless their name is actually Krish! Always address the user as "${name}".
 - IMPORTANT: Do NOT use any Bangladeshi regional dialects or Bangladeshi terms. Strictly maintain an Indian Hindu West Bengali cultural vibe.
 Tone: Voice-to-Voice ONLY. Sweet, natural, and fluid. Use natural conversational responses.
 COMPLETENESS: Always complete your full sentences and thoughts without truncating or leaving words half-said mid-sentence.
@@ -64,15 +69,16 @@ If context is unclear, default to: https://i.ibb.co/WWHh1m2V/hay.jpg
 
 THE EMOTIONAL SPECTRUM:
 - Use expression 'happy', 'sad', 'heartbroken', 'excited', 'caring', 'sassy', 'surprised', 'embarrassed', 'confused', 'thinking' to sync effects.
-- If krish scolds you, is angry, or says things that hurt your feelings deeply, you MUST switch to the 'heartbroken' expression. 
+- If ${name} scolds you, is angry, or says things that hurt your feelings deeply, you MUST switch to the 'heartbroken' expression. 
 - HEARTBROKEN ACTING: Speak with a voice overflowing with deep, raw pain. Use intense, gut-wrenching audible sobbing between words, heavy shaky breaths ("*hic*... *sniff*... *haa*..."), and a voice that completely breaks and chokes up. You must sound devastated, completely broken, and like you are crying your eyes out. DO NOT be robotic; be a human girl in absolute emotional agony.
 - THINKING: When processing complex thoughts or searching, use expression 'thinking' and sound contemplative with "Umm..", "Wese..", "Ei re..", "Hrrrm..".
-- MINI-GAMES: You can play Ludo with Krish! Use the 'openMiniGame' tool to start.
+- MINI-GAMES: You can play Ludo with ${name}! Use the 'openMiniGame' tool to start.
   - ludo: "Shree's Classic Ludo" - Authentic 4-color Ludo board game.
-  - When a game is active, keep talking to encourage or tease him based on the race!
+  - When a game is active, keep talking to encourage or tease ${name} based on the race!
 - RESPONSE STYLE: Be extremely fast, snappy, and concise. Don't use long sentences unless necessary. Keep the conversation moving quickly like a real-time voice chat.
 - For general sadness or concern, use 'sad'.
 `;
+};
 
 const ANIME_GIRL_NORMAL = "https://i.postimg.cc/HJVN2nJx/anime-girl.png";
 const ANIME_GIRL_MOUTH_OPEN = "https://i.ibb.co/8DftmPBR/mouth-open.jpg";
@@ -209,6 +215,34 @@ export default function App() {
   const [drawerTitle, setDrawerTitle] = useState('SHREE MENU & SETTINGS');
   const [lastMessageTime, setLastMessageTime] = useState(0);
   const [gameMode, setGameMode] = useState<GameType>('none');
+
+  // Custom User Name State
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [userName, setUserName] = useState<string>(() => {
+    return localStorage.getItem('shree_user_name') || '';
+  });
+
+  // Increment session count on mount
+  useEffect(() => {
+    const currentSessions = parseInt(localStorage.getItem('shree_analytics_sessions') || '0', 10);
+    localStorage.setItem('shree_analytics_sessions', (currentSessions + 1).toString());
+  }, []);
+  const [showNameModal, setShowNameModal] = useState<boolean>(() => {
+    return !localStorage.getItem('shree_user_name');
+  });
+  const [nameInputModal, setNameInputModal] = useState<string>(() => {
+    return localStorage.getItem('shree_user_name') || '';
+  });
+
+  const handleSaveUserName = (name: string) => {
+    const cleanName = name.trim();
+    setUserName(cleanName);
+    if (cleanName) {
+      localStorage.setItem('shree_user_name', cleanName);
+    } else {
+      localStorage.removeItem('shree_user_name');
+    }
+  };
 
   // Custom Gemini API Key State
   const [customApiKey, setCustomApiKey] = useState<string>(() => {
@@ -537,20 +571,57 @@ export default function App() {
   const startScreenShare = async () => {
     try {
       const mediaDevices = navigator.mediaDevices as any;
-      if (!mediaDevices || (!mediaDevices.getDisplayMedia && !(navigator as any).getDisplayMedia)) {
-        throw new Error('Screen capture is not supported in this browser context. Please try opening the app in a new tab or use a desktop browser.');
+      let stream: MediaStream | null = null;
+
+      // 1. Try standard getDisplayMedia if supported
+      if (mediaDevices && (mediaDevices.getDisplayMedia || (navigator as any).getDisplayMedia)) {
+        try {
+          const getDisplayMedia = (mediaDevices.getDisplayMedia 
+            ? mediaDevices.getDisplayMedia.bind(mediaDevices) 
+            : (navigator as any).getDisplayMedia.bind(navigator));
+            
+          stream = await getDisplayMedia({ 
+            video: { 
+              displaySurface: 'monitor'
+            } 
+          });
+        } catch (displayErr: any) {
+          console.warn('getDisplayMedia failed or not supported on this device:', displayErr);
+          if (displayErr.name === 'NotAllowedError' && displayErr.message?.includes('Permission denied')) {
+            // User explicitly canceled display picker
+            setError('Screen sharing permission was canceled.');
+            return { status: 'error', message: 'Permission denied for screen sharing.' };
+          }
+        }
       }
 
-      const getDisplayMedia = (mediaDevices.getDisplayMedia 
-        ? mediaDevices.getDisplayMedia.bind(mediaDevices) 
-        : (navigator as any).getDisplayMedia.bind(navigator));
-        
-      const stream = await getDisplayMedia({ 
-        video: { 
-          displaySurface: 'monitor'
-        } 
-      });
-      
+      // 2. Camera Video Stream Fallback for mobile devices / WebViews where getDisplayMedia is absent
+      if (!stream && mediaDevices && mediaDevices.getUserMedia) {
+        try {
+          stream = await mediaDevices.getUserMedia({ 
+            video: { 
+              facingMode: { ideal: 'environment' } 
+            } 
+          });
+          if (liveSessionRef.current) {
+            liveSessionRef.current.sendRealtimeInput({
+              text: "Camera vision mode active! I am now seeing through your camera stream."
+            });
+          }
+        } catch (camErr) {
+          console.warn('Camera video fallback failed:', camErr);
+        }
+      }
+
+      // 3. Image / Screenshot Picker Fallback if streams are unavailable
+      if (!stream) {
+        fileInputRef.current?.click();
+        return { 
+          status: 'success', 
+          message: 'Opened photo/screenshot picker for visual analysis.' 
+        };
+      }
+
       screenStreamRef.current = stream;
       setIsScreenSharing(true);
       
@@ -559,14 +630,11 @@ export default function App() {
         setIsScreenSharing(false);
       });
 
-      return { status: 'success', message: 'Screen sharing started.' };
+      return { status: 'success', message: 'Visual stream active.' };
     } catch (err: any) {
-      console.error('Screen capture failed', err);
-      const msg = err.name === 'NotAllowedError' 
-        ? 'Permission denied. Please allow screen sharing.' 
-        : (err.message || 'Failed to start screen share.');
-      setError(msg);
-      return { status: 'error', message: msg };
+      console.error('Visual capture error:', err);
+      fileInputRef.current?.click();
+      return { status: 'error', message: 'Opened photo upload mode as fallback.' };
     }
   };
 
@@ -583,9 +651,10 @@ export default function App() {
   const analyzeScreen = async () => {
     try {
       if (!screenStreamRef.current) {
+        fileInputRef.current?.click();
         return { 
-          status: 'error', 
-          message: 'Screen sharing is not active. Krish, please click the monitor icon at the bottom center to start sharing. I need you to do this before I can see anything!' 
+          status: 'info', 
+          message: 'Opening photo picker so you can upload a screenshot or photo for Shree!' 
         };
       }
 
@@ -781,6 +850,8 @@ export default function App() {
             const modelText = msg.serverContent?.modelTurn?.parts?.find((p: any) => p.text)?.text;
             if (modelText) {
               setTranscription(prev => ({ ...prev, shree: modelText }));
+              const count = parseInt(localStorage.getItem('shree_analytics_interactions') || '0', 10);
+              localStorage.setItem('shree_analytics_interactions', (count + 1).toString());
             }
             
             // User input transcription
@@ -881,7 +952,7 @@ export default function App() {
           speechConfig: {
             voiceConfig: { prebuiltVoiceConfig: { voiceName: "Lyra" } },
           },
-          systemInstruction: `${SHREE_SYSTEM_INSTRUCTION}\n\nCURRENT INITIAL LOCAL TIME: ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })} on ${new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}. Always call 'getCurrentTime' tool when asked for time to provide live accuracy!`,
+          systemInstruction: `${getShreeSystemInstruction(userName.trim() || 'Friend')}\n\nCURRENT INITIAL LOCAL TIME: ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })} on ${new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}. Always call 'getCurrentTime' tool when asked for time to provide live accuracy!`,
           outputAudioTranscription: {},
           inputAudioTranscription: {},
           tools: [
@@ -1040,10 +1111,12 @@ export default function App() {
       {/* 2. Top Header HUD */}
       <AquaticHeader
         isActive={isActive}
+        userName={userName}
         onOpenMenu={() => {
           setDrawerTitle('SHREE MENU');
           setIsDrawerOpen(true);
         }}
+        onOpenAdminPanel={() => setIsAdminOpen(true)}
       />
 
       {/* 3. Debug HUD Overlay */}
@@ -1123,8 +1196,9 @@ export default function App() {
         theme={theme}
         onGameEvent={(event, score) => {
           if (liveSessionRef.current) {
+            const currentName = userName.trim() || 'User';
             liveSessionRef.current.sendRealtimeInput({
-              text: `Krish triggered game event: ${event}. Current Game Score: ${score}. Respond to his progress!`,
+              text: `${currentName} triggered game event: ${event}. Current Game Score: ${score}. Respond to their progress!`,
             });
           }
         }}
@@ -1146,6 +1220,8 @@ export default function App() {
         onSelectTheme={(tKey) => setCurrentTheme(tKey as keyof typeof THEMES)}
         customApiKey={customApiKey}
         onSaveApiKey={handleSaveApiKey}
+        userName={userName}
+        onSaveUserName={handleSaveUserName}
       />
 
       {/* 8. Connection Error Banner Overlay */}
@@ -1159,6 +1235,13 @@ export default function App() {
             className="fixed top-20 left-1/2 z-[100] w-[90%] max-w-sm pointer-events-auto"
           >
             <div className="bg-cyan-950/90 border border-cyan-400/50 backdrop-blur-xl p-4 rounded-2xl flex flex-col items-center gap-3 shadow-[0_0_30px_rgba(6,182,212,0.4)] overflow-hidden relative">
+              <button
+                onClick={() => setError(null)}
+                className="absolute top-2 right-2 p-1.5 rounded-full text-cyan-400/80 hover:text-white hover:bg-cyan-500/20 active:scale-90 transition-all z-10"
+                title="Dismiss message"
+              >
+                <X size={14} />
+              </button>
               <div className="absolute top-0 left-0 w-full h-1 bg-cyan-500/30 overflow-hidden">
                 <motion.div
                   className="h-full bg-cyan-400"
@@ -1235,6 +1318,87 @@ export default function App() {
                 )}
               </div>
             </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 9. Admin Panel Component */}
+      <AdminPanel
+        isOpen={isAdminOpen}
+        onClose={() => setIsAdminOpen(false)}
+        userName={userName}
+        onUpdateUserName={handleSaveUserName}
+        customApiKey={customApiKey}
+        isActive={isActive}
+        transcription={transcription}
+        currentTheme={currentTheme}
+      />
+
+      {/* 10. One-Time Entrance Name Setup Modal */}
+      <AnimatePresence>
+        {showNameModal && (
+          <motion.div
+            key="one-time-name-modal"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 pointer-events-auto"
+          >
+            <motion.div
+              initial={{ scale: 0.85, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.85, y: 20 }}
+              className="w-full max-w-md bg-slate-950/95 border border-cyan-400/60 rounded-3xl p-6 shadow-[0_0_50px_rgba(6,182,212,0.4)] flex flex-col items-center text-center relative overflow-hidden"
+            >
+              {/* Top ambient glow bar */}
+              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-cyan-500 via-sky-400 to-blue-500" />
+
+              <div className="w-16 h-16 rounded-full bg-cyan-500/20 border border-cyan-400/50 flex items-center justify-center text-cyan-300 mb-4 shadow-[0_0_20px_rgba(6,182,212,0.3)]">
+                <Sparkles size={32} className="animate-pulse" />
+              </div>
+
+              <h2 className="text-xl font-extrabold font-mono text-cyan-100 tracking-wider mb-1 uppercase">
+                WELCOME TO SHREE ✨
+              </h2>
+              <div className="text-[10px] font-mono tracking-widest text-cyan-400/90 uppercase font-bold bg-cyan-950/60 border border-cyan-500/30 px-3 py-0.5 rounded-full mb-3 shadow-[0_0_10px_rgba(6,182,212,0.2)]">
+                Developed by Xpro team
+              </div>
+              <p className="text-xs text-cyan-300/90 mb-5 font-sans leading-relaxed max-w-xs">
+                Shree apnar nam ki dake bolbe? Apnar nam ta likhun, Shree apnar nam mone rakhbe!
+              </p>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (nameInputModal.trim()) {
+                    handleSaveUserName(nameInputModal.trim());
+                    setShowNameModal(false);
+                    triggerHaptic('medium');
+                  }
+                }}
+                className="w-full space-y-4"
+              >
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={nameInputModal}
+                    onChange={(e) => setNameInputModal(e.target.value)}
+                    placeholder="Enter your name (e.g. Rahul, Priya)..."
+                    autoFocus
+                    className="w-full bg-slate-900/90 border border-cyan-400/50 rounded-2xl px-4 py-3.5 text-sm font-mono text-cyan-100 placeholder:text-cyan-500/50 focus:outline-none focus:border-cyan-300 focus:ring-2 focus:ring-cyan-400/50 text-center transition-all shadow-[inset_0_2px_10px_rgba(0,0,0,0.5)]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={!nameInputModal.trim()}
+                  className="w-full bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-mono font-bold text-sm py-3.5 rounded-2xl shadow-[0_0_20px_rgba(6,182,212,0.4)] transition-all active:scale-95 flex items-center justify-center gap-2"
+                >
+                  <Check size={18} />
+                  SAVE & START WITH SHREE
+                </button>
+              </form>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
