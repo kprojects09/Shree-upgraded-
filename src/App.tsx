@@ -205,9 +205,23 @@ export default function App() {
   const [showDebug, setShowDebug] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [drawerTitle, setDrawerTitle] = useState('SHREE ACTIONS');
+  const [drawerTitle, setDrawerTitle] = useState('SHREE MENU & SETTINGS');
   const [lastMessageTime, setLastMessageTime] = useState(0);
   const [gameMode, setGameMode] = useState<GameType>('none');
+
+  // Custom Gemini API Key State
+  const [customApiKey, setCustomApiKey] = useState<string>(() => {
+    return localStorage.getItem('custom_gemini_api_key') || '';
+  });
+
+  const handleSaveApiKey = (key: string) => {
+    setCustomApiKey(key);
+    if (key) {
+      localStorage.setItem('custom_gemini_api_key', key);
+    } else {
+      localStorage.removeItem('custom_gemini_api_key');
+    }
+  };
 
   // Animation States
   const [animState, setAnimState] = useState('idle'); // idle, listening, speaking
@@ -636,8 +650,10 @@ export default function App() {
     try {
       setError(null);
 
-      if (!process.env.GEMINI_API_KEY) {
-        setError("GEMINI_API_KEY is missing. Please set your API key in environment variables.");
+      const activeApiKey = customApiKey.trim() || process.env.GEMINI_API_KEY;
+
+      if (!activeApiKey) {
+        setError("GEMINI_API_KEY is missing. Please enter your Gemini API Key in Settings.");
         stopShree();
         return;
       }
@@ -656,7 +672,7 @@ export default function App() {
       });
       streamRef.current = micPermission;
 
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+      const ai = new GoogleGenAI({ apiKey: activeApiKey });
       
       const session = await ai.live.connect({
         model: "gemini-3.1-flash-live-preview",
@@ -1084,6 +1100,8 @@ export default function App() {
         themes={THEMES}
         currentTheme={currentTheme}
         onSelectTheme={(tKey) => setCurrentTheme(tKey as keyof typeof THEMES)}
+        customApiKey={customApiKey}
+        onSaveApiKey={handleSaveApiKey}
       />
 
       {/* 8. Connection Error Banner Overlay */}
@@ -1109,15 +1127,26 @@ export default function App() {
                 {error}
               </p>
 
-              <button
-                onClick={() => {
-                  stopShree();
-                  setTimeout(startShree, 300);
-                }}
-                className="bg-cyan-500/20 hover:bg-cyan-400/30 border border-cyan-400/40 px-6 py-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-[2px] transition-all active:scale-95 text-cyan-200"
-              >
-                Reset Connection
-              </button>
+              <div className="flex items-center gap-2 w-full justify-center">
+                <button
+                  onClick={() => {
+                    setDrawerTitle('SHREE MENU & SETTINGS');
+                    setIsDrawerOpen(true);
+                  }}
+                  className="bg-cyan-500/30 hover:bg-cyan-400/40 border border-cyan-400/60 px-4 py-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-[1px] transition-all active:scale-95 text-white flex-1"
+                >
+                  SET API KEY IN SETTINGS
+                </button>
+                <button
+                  onClick={() => {
+                    stopShree();
+                    setTimeout(startShree, 300);
+                  }}
+                  className="bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-400/30 px-3 py-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-[1px] transition-all active:scale-95 text-cyan-200"
+                >
+                  RESET
+                </button>
+              </div>
             </div>
           </motion.div>
         )}

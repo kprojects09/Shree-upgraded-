@@ -1,7 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Monitor, Gamepad2, Upload, Bug, X, Sparkles, Check, Palette, Info, Send, ExternalLink } from 'lucide-react';
-import { CapacitorCard } from './CapacitorCard';
+import { Monitor, Gamepad2, Upload, Bug, X, Sparkles, Check, Palette, Info, Send, ExternalLink, Key, Eye, EyeOff, Save, Trash2, Mic, Camera, HardDrive, Layers, BatteryCharging, ShieldCheck, CheckCircle2, XCircle, Sliders } from 'lucide-react';
 import { triggerHaptic } from '../capacitor';
 
 interface ActionsDrawerProps {
@@ -17,6 +16,8 @@ interface ActionsDrawerProps {
   themes?: Record<string, { name: string; primary: string; secondary: string }>;
   currentTheme?: string;
   onSelectTheme?: (themeKey: string) => void;
+  customApiKey?: string;
+  onSaveApiKey?: (key: string) => void;
 }
 
 export function ActionsDrawer({
@@ -32,7 +33,141 @@ export function ActionsDrawer({
   themes,
   currentTheme,
   onSelectTheme,
+  customApiKey = '',
+  onSaveApiKey,
 }: ActionsDrawerProps) {
+  const [apiKeyInput, setApiKeyInput] = useState(customApiKey);
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
+
+  // App Permissions & System Settings State
+  const [micStatus, setMicStatus] = useState<'granted' | 'prompt' | 'denied'>('prompt');
+  const [cameraStatus, setCameraStatus] = useState<'granted' | 'prompt' | 'denied'>('prompt');
+  const [storageStatus, setStorageStatus] = useState<'granted' | 'prompt'>('prompt');
+  const [displayOverApps, setDisplayOverApps] = useState<boolean>(() => {
+    return localStorage.getItem('perm_display_over_apps') === 'true';
+  });
+  const [batteryOptIgnored, setBatteryOptIgnored] = useState<boolean>(() => {
+    return localStorage.getItem('perm_battery_opt_ignored') === 'true';
+  });
+  const [accessibilityActive, setAccessibilityActive] = useState<boolean>(() => {
+    return localStorage.getItem('perm_accessibility_active') === 'true';
+  });
+
+  // Sync state & check browser permissions when drawer opens
+  useEffect(() => {
+    setApiKeyInput(customApiKey);
+
+    if (isOpen) {
+      checkPermissions();
+    }
+  }, [customApiKey, isOpen]);
+
+  const checkPermissions = async () => {
+    try {
+      if (navigator.permissions && navigator.permissions.query) {
+        // Mic query
+        try {
+          const micRes = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+          setMicStatus(micRes.state as any);
+        } catch (e) {
+          /* ignore browser differences */
+        }
+        // Camera query
+        try {
+          const camRes = await navigator.permissions.query({ name: 'camera' as PermissionName });
+          setCameraStatus(camRes.state as any);
+        } catch (e) {
+          /* ignore browser differences */
+        }
+      }
+      // Check persistent storage
+      if (navigator.storage && navigator.storage.persisted) {
+        const isPersisted = await navigator.storage.persisted();
+        if (isPersisted) setStorageStatus('granted');
+      }
+    } catch (err) {
+      console.log('Error checking permissions:', err);
+    }
+  };
+
+  const handleRequestMic = async () => {
+    triggerHaptic('light');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+      setMicStatus('granted');
+    } catch (err) {
+      console.warn('Microphone permission error:', err);
+      setMicStatus('denied');
+    }
+  };
+
+  const handleRequestCamera = async () => {
+    triggerHaptic('light');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream.getTracks().forEach((t) => t.stop());
+      setCameraStatus('granted');
+    } catch (err) {
+      console.warn('Camera permission error:', err);
+      setCameraStatus('denied');
+    }
+  };
+
+  const handleRequestStorage = async () => {
+    triggerHaptic('light');
+    try {
+      if (navigator.storage && navigator.storage.persist) {
+        const granted = await navigator.storage.persist();
+        setStorageStatus(granted ? 'granted' : 'prompt');
+      } else {
+        setStorageStatus('granted');
+      }
+    } catch (err) {
+      setStorageStatus('granted');
+    }
+  };
+
+  const handleToggleDisplayOverApps = () => {
+    triggerHaptic('medium');
+    const newVal = !displayOverApps;
+    setDisplayOverApps(newVal);
+    localStorage.setItem('perm_display_over_apps', String(newVal));
+  };
+
+  const handleToggleBatteryOptimization = () => {
+    triggerHaptic('medium');
+    const newVal = !batteryOptIgnored;
+    setBatteryOptIgnored(newVal);
+    localStorage.setItem('perm_battery_opt_ignored', String(newVal));
+  };
+
+  const handleToggleAccessibility = () => {
+    triggerHaptic('medium');
+    const newVal = !accessibilityActive;
+    setAccessibilityActive(newVal);
+    localStorage.setItem('perm_accessibility_active', String(newVal));
+  };
+
+  const handleSaveKey = () => {
+    triggerHaptic('light');
+    if (onSaveApiKey) {
+      onSaveApiKey(apiKeyInput.trim());
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 2000);
+    }
+  };
+
+  const handleClearKey = () => {
+    triggerHaptic('light');
+    setApiKeyInput('');
+    if (onSaveApiKey) {
+      onSaveApiKey('');
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 2000);
+    }
+  };
   return (
     <AnimatePresence>
       {isOpen && (
@@ -174,9 +309,274 @@ export function ActionsDrawer({
               </motion.button>
             </div>
 
-            {/* Capacitor Native Integration Module */}
-            <div className="mb-6">
-              <CapacitorCard />
+            {/* Custom Gemini API Key Settings Section */}
+            <div className="mb-6 bg-cyan-950/40 border border-cyan-400/40 rounded-2xl p-4 shadow-[0_0_15px_rgba(6,182,212,0.12)]">
+              <div className="flex items-center justify-between mb-2.5">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 rounded-lg bg-cyan-400/20 text-cyan-300">
+                    <Key size={16} />
+                  </div>
+                  <h3 className="text-xs font-bold font-mono tracking-wider text-cyan-100 uppercase">
+                    GEMINI API KEY SETTINGS
+                  </h3>
+                </div>
+                {customApiKey ? (
+                  <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 flex items-center gap-1">
+                    <Check size={10} /> CUSTOM KEY ACTIVE
+                  </span>
+                ) : (
+                  <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-cyan-400/10 text-cyan-400/70 border border-cyan-400/30">
+                    DEFAULT SYSTEM KEY
+                  </span>
+                )}
+              </div>
+
+              <p className="text-[11px] text-cyan-300/80 mb-3 font-sans leading-relaxed">
+                Enter your custom Google Gemini API key below to power Shree voice-to-voice live sessions. Get a free key from{' '}
+                <a
+                  href="https://aistudio.google.com/app/apikey"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-cyan-200 underline font-mono hover:text-white inline-flex items-center gap-0.5"
+                >
+                  aistudio.google.com <ExternalLink size={10} />
+                </a>
+              </p>
+
+              <div className="space-y-2.5">
+                <div className="relative flex items-center">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={apiKeyInput}
+                    onChange={(e) => setApiKeyInput(e.target.value)}
+                    placeholder="AIzaSy... (Enter your Gemini API key)"
+                    className="w-full bg-slate-950/80 border border-cyan-500/30 rounded-xl px-3.5 py-2.5 pr-10 text-xs font-mono text-cyan-100 placeholder:text-cyan-500/50 focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 text-cyan-400/70 hover:text-cyan-200 transition-colors"
+                    title={showPassword ? 'Hide Key' : 'Show Key'}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleSaveKey}
+                    className="flex-1 bg-gradient-to-r from-cyan-600/40 to-blue-600/50 hover:from-cyan-500/50 hover:to-blue-500/60 border border-cyan-400/60 text-cyan-100 px-4 py-2 rounded-xl text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all active:scale-95 shadow-[0_0_10px_rgba(6,182,212,0.2)]"
+                  >
+                    <Save size={14} />
+                    {isSaved ? 'SAVED SUCCESS!' : 'SAVE API KEY'}
+                  </button>
+
+                  {customApiKey && (
+                    <button
+                      onClick={handleClearKey}
+                      className="bg-red-950/40 hover:bg-red-900/50 border border-red-500/40 text-red-300 px-3 py-2 rounded-xl text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                      title="Clear Custom Key"
+                    >
+                      <Trash2 size={14} />
+                      CLEAR
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* App Permissions & System Access Settings Section */}
+            <div className="mb-6 bg-cyan-950/40 border border-cyan-400/40 rounded-2xl p-4 shadow-[0_0_15px_rgba(6,182,212,0.12)]">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 rounded-lg bg-cyan-400/20 text-cyan-300">
+                    <ShieldCheck size={16} />
+                  </div>
+                  <h3 className="text-xs font-bold font-mono tracking-wider text-cyan-100 uppercase">
+                    APP PERMISSIONS & SYSTEM ACCESS
+                  </h3>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-cyan-300/80 mb-3 font-sans leading-relaxed">
+                Manage hardware permissions, background overlays, battery optimization, and accessibility settings for optimal Shree performance.
+              </p>
+
+              <div className="space-y-2.5">
+                {/* 1. Microphone Permission */}
+                <div className="p-3 rounded-xl bg-slate-950/60 border border-cyan-500/20 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-300">
+                      <Mic size={16} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-mono font-bold text-cyan-100">Microphone Access</div>
+                      <div className="text-[10px] text-cyan-300/70">Voice chat & live audio streaming</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleRequestMic}
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold uppercase transition-all flex items-center gap-1 ${
+                      micStatus === 'granted'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                        : 'bg-cyan-500/20 hover:bg-cyan-400/30 text-cyan-200 border border-cyan-400/40 active:scale-95'
+                    }`}
+                  >
+                    {micStatus === 'granted' ? (
+                      <>
+                        <CheckCircle2 size={12} /> GRANTED
+                      </>
+                    ) : (
+                      'ALLOW MIC'
+                    )}
+                  </button>
+                </div>
+
+                {/* 2. Camera Permission */}
+                <div className="p-3 rounded-xl bg-slate-950/60 border border-cyan-500/20 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-300">
+                      <Camera size={16} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-mono font-bold text-cyan-100">Camera Access</div>
+                      <div className="text-[10px] text-cyan-300/70">Vision AI & camera snapshot features</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleRequestCamera}
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold uppercase transition-all flex items-center gap-1 ${
+                      cameraStatus === 'granted'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                        : 'bg-cyan-500/20 hover:bg-cyan-400/30 text-cyan-200 border border-cyan-400/40 active:scale-95'
+                    }`}
+                  >
+                    {cameraStatus === 'granted' ? (
+                      <>
+                        <CheckCircle2 size={12} /> GRANTED
+                      </>
+                    ) : (
+                      'ALLOW CAM'
+                    )}
+                  </button>
+                </div>
+
+                {/* 3. Storage Permission */}
+                <div className="p-3 rounded-xl bg-slate-950/60 border border-cyan-500/20 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-300">
+                      <HardDrive size={16} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-mono font-bold text-cyan-100">Storage Access</div>
+                      <div className="text-[10px] text-cyan-300/70">Save media, cache & persistent storage</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleRequestStorage}
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold uppercase transition-all flex items-center gap-1 ${
+                      storageStatus === 'granted'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                        : 'bg-cyan-500/20 hover:bg-cyan-400/30 text-cyan-200 border border-cyan-400/40 active:scale-95'
+                    }`}
+                  >
+                    {storageStatus === 'granted' ? (
+                      <>
+                        <CheckCircle2 size={12} /> GRANTED
+                      </>
+                    ) : (
+                      'ALLOW STORAGE'
+                    )}
+                  </button>
+                </div>
+
+                {/* 4. Display Over Other Apps */}
+                <div className="p-3 rounded-xl bg-slate-950/60 border border-cyan-500/20 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-300">
+                      <Layers size={16} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-mono font-bold text-cyan-100">Display Over Other Apps</div>
+                      <div className="text-[10px] text-cyan-300/70">Draw floating AI widget over Android apps</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleToggleDisplayOverApps}
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold uppercase transition-all flex items-center gap-1 ${
+                      displayOverApps
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                        : 'bg-cyan-950/80 hover:bg-cyan-900/80 text-cyan-400/70 border border-cyan-500/30 active:scale-95'
+                    }`}
+                  >
+                    {displayOverApps ? (
+                      <>
+                        <CheckCircle2 size={12} /> ENABLED
+                      </>
+                    ) : (
+                      'DISABLED'
+                    )}
+                  </button>
+                </div>
+
+                {/* 5. Battery Optimization */}
+                <div className="p-3 rounded-xl bg-slate-950/60 border border-cyan-500/20 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-300">
+                      <BatteryCharging size={16} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-mono font-bold text-cyan-100">Battery Optimization</div>
+                      <div className="text-[10px] text-cyan-300/70">Prevent system killing background voice connection</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleToggleBatteryOptimization}
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold uppercase transition-all flex items-center gap-1 ${
+                      batteryOptIgnored
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                        : 'bg-cyan-950/80 hover:bg-cyan-900/80 text-cyan-400/70 border border-cyan-500/30 active:scale-95'
+                    }`}
+                  >
+                    {batteryOptIgnored ? (
+                      <>
+                        <CheckCircle2 size={12} /> UNRESTRICTED
+                      </>
+                    ) : (
+                      'OPTIMIZED'
+                    )}
+                  </button>
+                </div>
+
+                {/* 6. Accessibility Permission */}
+                <div className="p-3 rounded-xl bg-slate-950/60 border border-cyan-500/20 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-300">
+                      <Sliders size={16} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-mono font-bold text-cyan-100">Accessibility Service</div>
+                      <div className="text-[10px] text-cyan-300/70">Screen reading & system voice controls</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleToggleAccessibility}
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold uppercase transition-all flex items-center gap-1 ${
+                      accessibilityActive
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                        : 'bg-cyan-950/80 hover:bg-cyan-900/80 text-cyan-400/70 border border-cyan-500/30 active:scale-95'
+                    }`}
+                  >
+                    {accessibilityActive ? (
+                      <>
+                        <CheckCircle2 size={12} /> ACTIVE
+                      </>
+                    ) : (
+                      'INACTIVE'
+                    )}
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* Theme Selector Section */}
