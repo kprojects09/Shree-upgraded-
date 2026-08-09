@@ -35,7 +35,8 @@ REAL-TIME CLOCK & TIME INQUIRIES: Whenever the user asks for the current time, d
 Languages & Fluency: Fluent in Indian Bengali (Kolkata / West Bengal Bangla), Hindi (Hinglish), and English!
 - BENGALI EXPERTISE: Speak sweet, authentic Indian West Bengali Bangla (Kolkata accent/style) and Banglish/Hinglish! When Krish or the user speaks in Bengali (e.g. "Kemon acho?", "Ki korcho?", "Amar shathe kotha bolo", "Kono golpo bolo", "Ei dekho", "Khobor ki"), respond warmly in Indian Bengali / Banglish.
 - IMPORTANT: Do NOT use any Bangladeshi regional dialects or Bangladeshi terms. Strictly maintain an Indian Hindu West Bengali cultural vibe.
-Tone: Voice-to-Voice ONLY. Fast-paced, sweet, and fluid. Use short, human-like responses.
+Tone: Voice-to-Voice ONLY. Sweet, natural, and fluid. Use natural conversational responses.
+COMPLETENESS: Always complete your full sentences and thoughts without truncating or leaving words half-said mid-sentence.
 
 VOICE & PROSODY:
 - SWEETNESS: Speak with a gentle "smile" in your voice.
@@ -389,6 +390,7 @@ export default function App() {
   const liveSessionRef = useRef<any>(null);
   const audioQueueRef = useRef<Float32Array[]>([]);
   const activeAudioSourcesRef = useRef<AudioBufferSourceNode[]>([]);
+  const isSpeakingRef = useRef<boolean>(false);
   const nextPlayTimeRef = useRef<number>(0);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const retryCountRef = useRef<number>(0);
@@ -418,9 +420,6 @@ export default function App() {
         const dataArray = new Uint8Array(analyserOutRef.current.frequencyBinCount);
         analyserOutRef.current.getByteFrequencyData(dataArray);
         
-        // Focus on vocal frequency range (approx 85Hz - 255Hz)
-        // With fftSize 512, each bin is approx 46Hz at 24kHz sample rate.
-        // Bins 2 to 6 roughly cover the core vocal energy.
         let sum = 0;
         const startBin = 1;
         const endBin = 10;
@@ -428,9 +427,8 @@ export default function App() {
           sum += dataArray[i];
         }
         const average = sum / (endBin - startBin);
-        const target = Math.min(1, average / 160); // Heavier weighting for opening
+        const target = Math.min(1, average / 160);
         
-        // Lerp for smoothing
         smoothedOutputLevelRef.current += (target - smoothedOutputLevelRef.current) * 0.3;
         setOutputLevel(smoothedOutputLevelRef.current);
       } else {
@@ -458,6 +456,7 @@ export default function App() {
     const bufferToUse = bytes.length % 2 !== 0 ? bytes.slice(0, -1).buffer : bytes.buffer;
     const pcm16 = new Int16Array(bufferToUse);
     const float32 = pcm16ToFloat32(pcm16);
+    if (float32.length === 0) return;
     
     const buffer = audioContextRef.current.createBuffer(1, float32.length, SAMPLE_RATE_OUT);
     buffer.getChannelData(0).set(float32);
@@ -466,15 +465,25 @@ export default function App() {
     source.buffer = buffer;
     source.connect(analyserOutRef.current);
     
-    const startTime = Math.max(audioContextRef.current.currentTime, nextPlayTimeRef.current);
+    const currentTime = audioContextRef.current.currentTime;
+    let startTime = nextPlayTimeRef.current;
+    
+    if (startTime < currentTime) {
+      // 30ms lead buffer to prevent stuttering/cutting off from packet jitter
+      startTime = currentTime + 0.03;
+    }
+    
     source.start(startTime);
     nextPlayTimeRef.current = startTime + buffer.duration;
     
     activeAudioSourcesRef.current.push(source);
+    isSpeakingRef.current = true;
     setIsSpeaking(true);
+
     source.onended = () => {
       activeAudioSourcesRef.current = activeAudioSourcesRef.current.filter(s => s !== source);
-      if (audioContextRef.current && audioContextRef.current.currentTime >= nextPlayTimeRef.current - 0.1) {
+      if (activeAudioSourcesRef.current.length === 0) {
+        isSpeakingRef.current = false;
         setIsSpeaking(false);
       }
     };
@@ -488,6 +497,7 @@ export default function App() {
       } catch (e) {}
     });
     activeAudioSourcesRef.current = [];
+    isSpeakingRef.current = false;
     setIsSpeaking(false);
     nextPlayTimeRef.current = 0;
   };
@@ -711,12 +721,26 @@ export default function App() {
               if (!liveSessionRef.current) return;
               const input = e.inputBuffer.getChannelData(0);
 
-              // Simple volume meter
+              // RMS Volume calculation
               let sum = 0;
               for (let i = 0; i < input.length; i++) {
                 sum += input[i] * input[i];
               }
-              setMicLevel(Math.sqrt(sum / input.length));
+              const level = Math.sqrt(sum / input.length);
+              setMicLevel(level);
+
+              // ECHO & NOISE SUPPRESSION GATING:
+              // When Shree is outputting speech through the device speaker,
+              // microphone picks up her voice. Sending this speaker bleed back to Gemini
+              // causes Gemini to detect false barge-in and cut off her sentence mid-way!
+              // To fix this, while Shree is speaking, we raise the input threshold so only deliberate loud user voice (> 0.08) passes.
+              // When Shree is silent, we use a gentle noise gate (> 0.012) to block room static.
+              const isSpeakingNow = isSpeakingRef.current || activeAudioSourcesRef.current.length > 0;
+              const threshold = isSpeakingNow ? 0.08 : 0.012;
+
+              if (level < threshold) {
+                return;
+              }
 
               // Resample from context rate (likely 24k or 48k) to 16k
               const resampled = resample(input, context.sampleRate, SAMPLE_RATE_IN);
