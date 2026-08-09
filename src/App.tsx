@@ -645,6 +645,18 @@ export default function App() {
     }
   };
 
+  const handleRequestMicAndRetry = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+      setError(null);
+      setTimeout(startShree, 200);
+    } catch (err: any) {
+      console.warn("Microphone request error:", err);
+      setError("Microphone permission blocked by browser/device. Please tap lock/site settings in address bar to allow mic access.");
+    }
+  };
+
   // --- Live API Management ---
   const startShree = async () => {
     try {
@@ -663,13 +675,21 @@ export default function App() {
       }
       await initAudio();
       
-      const micPermission = await navigator.mediaDevices.getUserMedia({ 
-        audio: { 
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        } 
-      });
+      let micPermission: MediaStream;
+      try {
+        micPermission = await navigator.mediaDevices.getUserMedia({ 
+          audio: { 
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          } 
+        });
+      } catch (micErr: any) {
+        console.error("Microphone getUserMedia error:", micErr);
+        setError("Microphone access denied! Please allow mic permission to speak with Shree.");
+        stopShree();
+        return;
+      }
       streamRef.current = micPermission;
 
       const ai = new GoogleGenAI({ apiKey: activeApiKey });
@@ -1128,24 +1148,67 @@ export default function App() {
               </p>
 
               <div className="flex items-center gap-2 w-full justify-center">
-                <button
-                  onClick={() => {
-                    setDrawerTitle('SHREE MENU & SETTINGS');
-                    setIsDrawerOpen(true);
-                  }}
-                  className="bg-cyan-500/30 hover:bg-cyan-400/40 border border-cyan-400/60 px-4 py-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-[1px] transition-all active:scale-95 text-white flex-1"
-                >
-                  SET API KEY IN SETTINGS
-                </button>
-                <button
-                  onClick={() => {
-                    stopShree();
-                    setTimeout(startShree, 300);
-                  }}
-                  className="bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-400/30 px-3 py-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-[1px] transition-all active:scale-95 text-cyan-200"
-                >
-                  RESET
-                </button>
+                {error.toLowerCase().includes('mic') || error.toLowerCase().includes('permission') ? (
+                  <>
+                    <button
+                      onClick={handleRequestMicAndRetry}
+                      className="bg-cyan-500/30 hover:bg-cyan-400/40 border border-cyan-400/60 px-4 py-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-[1px] transition-all active:scale-95 text-white flex-1"
+                    >
+                      ALLOW MIC & RETRY
+                    </button>
+                    <button
+                      onClick={() => {
+                        setDrawerTitle('SHREE MENU & SETTINGS');
+                        setIsDrawerOpen(true);
+                      }}
+                      className="bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-400/30 px-3 py-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-[1px] transition-all active:scale-95 text-cyan-200"
+                    >
+                      SETTINGS
+                    </button>
+                  </>
+                ) : error.toLowerCase().includes('api key') || error.toLowerCase().includes('key is missing') ? (
+                  <>
+                    <button
+                      onClick={() => {
+                        setDrawerTitle('SHREE MENU & SETTINGS');
+                        setIsDrawerOpen(true);
+                      }}
+                      className="bg-cyan-500/30 hover:bg-cyan-400/40 border border-cyan-400/60 px-4 py-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-[1px] transition-all active:scale-95 text-white flex-1"
+                    >
+                      SET API KEY IN SETTINGS
+                    </button>
+                    <button
+                      onClick={() => {
+                        stopShree();
+                        setTimeout(startShree, 300);
+                      }}
+                      className="bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-400/30 px-3 py-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-[1px] transition-all active:scale-95 text-cyan-200"
+                    >
+                      RESET
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => {
+                        stopShree();
+                        setTimeout(startShree, 300);
+                      }}
+                      className="bg-cyan-500/30 hover:bg-cyan-400/40 border border-cyan-400/60 px-4 py-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-[1px] transition-all active:scale-95 text-white flex-1"
+                    >
+                      RETRY CONNECTION
+                    </button>
+                    <button
+                      onClick={() => {
+                        setDrawerTitle('SHREE MENU & SETTINGS');
+                        setIsDrawerOpen(true);
+                      }}
+                      className="bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-400/30 px-3 py-2 rounded-xl text-[10px] font-mono font-bold uppercase tracking-[1px] transition-all active:scale-95 text-cyan-200"
+                    >
+                      SETTINGS
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </motion.div>
