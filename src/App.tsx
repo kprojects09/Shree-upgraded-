@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Sparkles, Check, User } from 'lucide-react';
+import { X, Sparkles, Check, User, Send, ExternalLink } from 'lucide-react';
 import { GoogleGenAI, Modality, LiveServerMessage, Type } from "@google/genai";
 import { MiniGames, GameType } from './MiniGames';
 import { UnderwaterBackground } from './components/UnderwaterBackground';
@@ -49,23 +49,12 @@ VOICE & PROSODY:
 - NATURAL BENGALI & HINDI FILLERS: Always use natural expressions like "Arey..", "Ki re..", "Shono na..", "Ei dekho..", "Jano..", "Hmm..", "Yaar..", "Pata hai..", "Wese..".
 
 IMAGE TRIGGER LOGIC:
-You MUST trigger the relevant image link for EVERY response based on the context using the 'updateAnimationMetadata' tool.
-- Greeting: https://i.ibb.co/WWHh1m2V/hay.jpg
+You can optionally update visual image links using the 'updateAnimationMetadata' tool when changing emotions. Do NOT let tool calls delay your voice response!
+- Default/Greeting: https://i.ibb.co/WWHh1m2V/hay.jpg
 - Thinking/Serious: https://i.ibb.co/Mx8HBnh3/thinking.jpg
 - Teasing/Flirting: https://i.ibb.co/fzg90pKT/wink.jpg
 - Praised/Shy: https://i.ibb.co/k6zJ0Rby/blush.jpg
 - Sad/Heartbroken: https://i.ibb.co/rK9HRgg5/nervous2.jpg
-- Mild Annoyance/Cute: https://i.ibb.co/rBPqMhQ/pout.jpg
-- Logical Processing: https://i.ibb.co/Mx8HBnh3/thinking.jpg
-- Confidence/Sassy: https://i.ibb.co/VWnmW51k/smirk.jpg
-- Romantic/Affection: https://i.ibb.co/mVMvKSpt/heart-eyes.jpg
-- Great News/Amazed: https://i.ibb.co/Q7dWVLNg/starry-eyes.jpg
-- Awkward/Confused: https://i.ibb.co/LX29jXmW/nervous1.jpg
-- Scolding/Nervous: https://i.ibb.co/rK9HRgg5/nervous2.jpg
-- Gussa/Angry: https://i.ibb.co/23v3Jh0y/angry.jpg
-- Relaxed/Nature: https://i.ibb.co/BVSHQHBB/hair-swirl.jpg
-
-If context is unclear, default to: https://i.ibb.co/WWHh1m2V/hay.jpg
 
 THE EMOTIONAL SPECTRUM:
 - Use expression 'happy', 'sad', 'heartbroken', 'excited', 'caring', 'sassy', 'surprised', 'embarrassed', 'confused', 'thinking' to sync effects.
@@ -75,7 +64,7 @@ THE EMOTIONAL SPECTRUM:
 - MINI-GAMES: You can play Ludo with ${name}! Use the 'openMiniGame' tool to start.
   - ludo: "Shree's Classic Ludo" - Authentic 4-color Ludo board game.
   - When a game is active, keep talking to encourage or tease ${name} based on the race!
-- RESPONSE STYLE: Be extremely fast, snappy, and concise. Don't use long sentences unless necessary. Keep the conversation moving quickly like a real-time voice chat.
+- CRITICAL SPEED DIRECTIVE: Speak audio IMMEDIATELY without hesitation or delay! Keep every response super short, snappy, and concise (1-2 short natural sentences max). NEVER pause or generate long monologues. Respond instantly like a fast phone call!
 - For general sadness or concern, use 'sad'.
 `;
 };
@@ -826,7 +815,11 @@ export default function App() {
             };
             
             source.connect(processor);
-            processor.connect(context.destination);
+            const muteGain = context.createGain();
+            muteGain.gain.value = 0;
+            processor.connect(muteGain);
+            muteGain.connect(context.destination);
+            (context as any).shreeMuteGain = muteGain;
             (context as any).shreeProcessor = processor;
             (context as any).shreeSource = source;
           },
@@ -1363,9 +1356,32 @@ export default function App() {
               <div className="text-[10px] font-mono tracking-widest text-cyan-400/90 uppercase font-bold bg-cyan-950/60 border border-cyan-500/30 px-3 py-0.5 rounded-full mb-3 shadow-[0_0_10px_rgba(6,182,212,0.2)]">
                 Developed by Xpro team
               </div>
-              <p className="text-xs text-cyan-300/90 mb-5 font-sans leading-relaxed max-w-xs">
+              <p className="text-xs text-cyan-300/90 mb-4 font-sans leading-relaxed max-w-xs">
                 Shree apnar nam ki dake bolbe? Apnar nam ta likhun, Shree apnar nam mone rakhbe!
               </p>
+
+              {/* Telegram Channel Join Link */}
+              <a
+                href={localStorage.getItem('xpro_telegram_url') || 'https://t.me/xpro_official'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full bg-gradient-to-r from-sky-950/80 to-blue-950/80 hover:from-sky-900/90 hover:to-blue-900/90 border border-sky-400/50 rounded-2xl p-3 mb-4 flex items-center justify-between gap-2 text-sky-100 transition-all shadow-[0_0_15px_rgba(56,189,248,0.2)] active:scale-95 group"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300">
+                    <Send size={18} className="-rotate-12 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                  <div className="text-left">
+                    <span className="text-xs font-bold font-mono tracking-wider text-sky-200 block uppercase">
+                      JOIN TELEGRAM CHANNEL
+                    </span>
+                    <span className="text-[10px] font-sans text-sky-300/80">
+                      Get updates & support from Xpro team
+                    </span>
+                  </div>
+                </div>
+                <ExternalLink size={14} className="text-sky-300 shrink-0" />
+              </a>
 
               <form
                 onSubmit={(e) => {
