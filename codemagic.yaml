@@ -46,6 +46,11 @@ workflows:
       - name: Build Android APK (Capacitor)
         script: |
           set -e
+          mkdir -p android/gradle/wrapper
+          if ! unzip -t android/gradle/wrapper/gradle-wrapper.jar >/dev/null 2>&1; then
+            echo "Repairing corrupt gradle-wrapper.jar..."
+            curl -sSL "https://raw.githubusercontent.com/gradle/gradle/v8.13.0/gradle/wrapper/gradle-wrapper.jar" -o android/gradle/wrapper/gradle-wrapper.jar
+          fi
           if [ ! -d "android" ]; then
             npx cap add android
           fi
